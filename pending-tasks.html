@@ -1315,6 +1315,48 @@
 
       window._pendingApprovalsData = filtered;
 
+      const formatThaiDateTime = (rawVal) => {
+        if (!rawVal || rawVal === '-') return '-';
+        const str = String(rawVal).trim();
+        // หากเป็นวันที่อย่างเดียว YYYY-MM-DD
+        if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+          const [y, m, d] = str.split('-');
+          const thaiYr = String(parseInt(y, 10) + 543).slice(-2);
+          return `${d}/${m}/${thaiYr}`;
+        }
+        // หากเป็น ISO/SQL timestamp
+        if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(str)) {
+          try {
+            const hasTz = /(Z|[+-]\d{2}:?\d{2})$/i.test(str);
+            const iso = hasTz ? str : str.replace(' ', 'T') + 'Z';
+            const dt = new Date(iso);
+            if (!isNaN(dt.getTime())) {
+              return dt.toLocaleString('th-TH', {
+                timeZone: 'Asia/Bangkok',
+                day: '2-digit',
+                month: '2-digit',
+                year: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false
+              }) + ' น.';
+            }
+          } catch {}
+        }
+        return str;
+      };
+
+      const formatThaiDateOnly = (rawVal) => {
+        if (!rawVal || rawVal === '-') return '-';
+        const str = String(rawVal).trim().split('T')[0];
+        if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+          const [y, m, d] = str.split('-');
+          const thaiYr = String(parseInt(y, 10) + 543).slice(-2);
+          return `${d}/${m}/${thaiYr}`;
+        }
+        return str;
+      };
+
       container.innerHTML = filtered.map((item, idx) => {
         const woCode = escapeHtml(item.workorderCode || item.woNo || item.workorder_code || item.wo_code || item.id || '-');
         const reqCode = escapeHtml(item.requestCode || item.request_code || '-');
@@ -1324,13 +1366,12 @@
         const rootCause = escapeHtml(item.rootCause || item.root_cause || '-');
         const actionTaken = escapeHtml(item.actionTaken || item.action_taken || '-');
 
-        let completedAt = item.completedAt || item.completed_at || item.tech_completed_at || item.end_date || item.updated_at || '-';
-        if (completedAt && completedAt !== '-' && String(completedAt).includes('T')) {
-          try {
-            completedAt = new Date(completedAt).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' });
-          } catch {}
-        }
-        completedAt = escapeHtml(String(completedAt));
+        // ให้ความสำคัญกับ raw ISO timestamp (tech_completed_at) ก่อน เพื่อแปลงเป็นเวลาไทย (+07:00) ให้แม่นยำเสมอ
+        const rawCompleted = item.tech_completed_at || item.end_date || item.completedAt || item.completed_at || item.updated_at || '-';
+        const completedAt = escapeHtml(formatThaiDateTime(rawCompleted));
+
+        const rawDue = item.dueDate || item.due_date || '';
+        const dueDateText = escapeHtml(formatThaiDateOnly(rawDue));
 
         const rawWorkTime = item.workingTime ?? item.working_time ?? item.total_working_time;
         const workTime = (rawWorkTime !== null && rawWorkTime !== undefined && rawWorkTime !== '') ? `${escapeHtml(String(rawWorkTime))} นาที` : '-';
@@ -1392,6 +1433,16 @@
               <div class="info-row" style="color: #475569;">
                 <i class="fa-solid fa-user-gear info-icon" style="color: #2563eb;"></i>
                 <span>ช่างผู้รับผิดชอบ: <strong>${assignee}</strong></span>
+              </div>
+              <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; margin-bottom: 8px; font-size: 11.5px;">
+                <span style="display: inline-flex; align-items: center; gap: 4px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 3px 8px; border-radius: 6px; font-weight: 600;">
+                  <i class="fa-regular fa-calendar" style="font-size: 11px;"></i>
+                  กำหนดส่ง (Due): ${dueDateText}
+                </span>
+                <span style="display: inline-flex; align-items: center; gap: 4px; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 3px 8px; border-radius: 6px; font-weight: 600;">
+                  <i class="fa-solid fa-circle-check" style="font-size: 11px;"></i>
+                  วันที่ทำเสร็จ: ${completedAt}
+                </span>
               </div>
             </div>
 

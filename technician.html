@@ -1861,7 +1861,33 @@
         `;
       }
 
+      const formatDueDateThai = (rawDate) => {
+        if (!rawDate || rawDate === "-") return "-";
+        const str = String(rawDate).trim().split("T")[0];
+        const m = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+        if (m) {
+          const thMonths = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+          const y = parseInt(m[1], 10);
+          const mo = parseInt(m[2], 10);
+          const d = parseInt(m[3], 10);
+          const thaiYr = String(y > 2400 ? y : y + 543).slice(-2);
+          return `${String(d).padStart(2, "0")} ${thMonths[mo - 1] || m[2]} ${thaiYr}`;
+        }
+        return str;
+      };
+
       const isFinished = !unfinished;
+      const diffDaysCard = getWODiffDays(wo);
+      const dueDateLabel = formatDueDateThai(wo.dueDate);
+      let dueBadgeStyle = "background: #eff6ff; color: #1d4ed8; border: 1.5px solid #93c5fd;";
+      if (isFinished) {
+        dueBadgeStyle = "background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1;";
+      } else if (diffDaysCard < 0) {
+        dueBadgeStyle = "background: #fef2f2; color: #dc2626; border: 1.5px solid #fca5a5;";
+      } else if (diffDaysCard === 0) {
+        dueBadgeStyle = "background: #fffbeb; color: #b45309; border: 1.5px solid #fcd34d;";
+      }
+
       const actionBtnLabel = isFinished
         ? "ดูรายละเอียดใบงาน"
         : (viewOnlyPM ? "ดูแผนงาน (ยังไม่ถึงรอบ)" : "เปิดใบงาน / ปิดงาน");
@@ -1906,8 +1932,11 @@
 
           ${subtasksHtml}
 
-          <div style="display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--text-sub); border-top: 1px dashed var(--border-color); padding-top: 8px; margin-top: 6px;">
-            <span><i class="fa-regular fa-calendar" style="margin-right: 4px;"></i>กำหนดเสร็จ: ${wo.dueDate || '-'}</span>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; border-top: 1px dashed var(--border-color); padding-top: 10px; margin-top: 8px;">
+            <span style="display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 800; letter-spacing: 0.1px; ${dueBadgeStyle}">
+              <i class="fa-solid fa-calendar-day" style="font-size: 12px;"></i>
+              <span>กำหนดเสร็จ: ${dueDateLabel}</span>
+            </span>
             <button type="button" class="btn-card-action" style="${actionBtnStyle}" onclick="openWorkOrderDetail('${wo.woNo}', 'ALL')" title="${actionBtnLabel}">
               <i class="fa-solid ${actionBtnIcon}"></i>
               <span>${actionBtnLabel}</span>
@@ -2347,6 +2376,20 @@
       const model = asset.model || asset.description || "";
       const brandModel = (brand || model) ? `${brand} ${model}`.trim() : "-";
       const dueDate = wo.dueDate || wo.due_date || (targetWO && targetWO.dueDate) || "-";
+      const dueDateThaiHeader = (() => {
+        if (!dueDate || dueDate === "-") return "-";
+        const str = String(dueDate).trim().split("T")[0];
+        const m = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+        if (m) {
+          const thMonths = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+          const y = parseInt(m[1], 10);
+          const mo = parseInt(m[2], 10);
+          const d = parseInt(m[3], 10);
+          const thaiYr = String(y > 2400 ? y : y + 543).slice(-2);
+          return `${String(d).padStart(2, "0")} ${thMonths[mo - 1] || m[2]} ${thaiYr}`;
+        }
+        return str;
+      })();
       const symptom = req.symptom || req.issue_description || (isPM ? "บำรุงรักษาเชิงป้องกันตามแผนงาน" : "-");
 
       headerContainer.innerHTML = `
@@ -2368,11 +2411,16 @@
           <div style="font-size: 13px; font-weight: 700; color: var(--primary); margin-bottom: 4px;">
             <i class="fa-solid fa-cube" style="margin-right: 4px;"></i>${escapeHtml(assetCode)} : ${escapeHtml(assetName)}
           </div>
-          <div style="font-size: 11.5px; color: var(--text-muted); display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 6px;">
+          <div style="font-size: 11.5px; color: var(--text-muted); display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; align-items: center;">
             <div><strong>สถานที่:</strong> ${escapeHtml(location)}</div>
             <div><strong>แผนก:</strong> ${escapeHtml(dept)}</div>
             <div><strong>ยี่ห้อ/รุ่น:</strong> ${escapeHtml(brandModel)}</div>
-            <div><strong>กำหนดเสร็จ:</strong> ${escapeHtml(dueDate)}</div>
+            <div>
+              <span style="display: inline-flex; align-items: center; gap: 4px; background: #eff6ff; color: #1d4ed8; border: 1.5px solid #93c5fd; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 800;">
+                <i class="fa-solid fa-calendar-day" style="font-size: 11px;"></i>
+                กำหนดเสร็จ: ${escapeHtml(dueDateThaiHeader)}
+              </span>
+            </div>
           </div>
         </div>
 

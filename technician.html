@@ -2483,9 +2483,23 @@
         `;
 
         const targetRaw = decodeURIComponent(targetKeyOrAction || "").trim().toLowerCase();
+        window._currentPMComponentsMeta = [];
 
         components.forEach((comp, idx) => {
           const compKey = `${comp.task_no || 'T'}_${comp.equipment_code || comp.component_code || 'C'}_${idx}`.replace(/[^a-zA-Z0-9]/g, '_');
+          window._currentPMComponentsMeta.push({
+            compKey,
+            detailId: comp.id || "",
+            taskNo: comp.task_no || "",
+            equipmentCode: comp.equipment_code || comp.component_code || "",
+          });
+          // เก็บ URL รูปเดิมลง taskPhotos หากมีอยู่แล้ว จะได้ไม่หายเมื่อกดบันทึกซ้ำ
+          if (comp.image_before && !taskPhotos[`before_${compKey}`]) {
+            taskPhotos[`before_${compKey}`] = comp.image_before;
+          }
+          if (comp.image_result && !taskPhotos[`after_${compKey}`]) {
+            taskPhotos[`after_${compKey}`] = comp.image_result;
+          }
           const isDone = (comp.status || "").toLowerCase().includes("done") || (comp.status || "").toLowerCase().includes("comp");
 
           const cCode = String(comp.equipment_code || comp.component_code || "").trim().toLowerCase();
@@ -2635,7 +2649,7 @@
                       <i class="fa-solid fa-lock"></i> ยังไม่สามารถบันทึกได้ (ล่วงหน้าเกิน +2 วัน)
                     </span>
                   ` : `
-                    <button type="button" class="btn-save-comp" onclick="saveSubTask('${compKey}', '${comp.task_no || ''}', '${comp.equipment_code || comp.component_code || ''}')">
+                    <button type="button" class="btn-save-comp" onclick="saveSubTask('${compKey}', '${comp.task_no || ''}', '${comp.equipment_code || comp.component_code || ''}', '${comp.id || ''}')">
                       <i class="fa-solid fa-floppy-disk"></i> บันทึก
                     </button>
                   `}
@@ -3325,13 +3339,7 @@
      * SAVE SUBTASK (PM ACTION)
      * =========================================================
      */
-    async function saveSubTask(safeKey, taskNo, equipmentCode) {
-      const wo = (currentDrawerData && currentDrawerData.wo) || {};
-      if (isPMViewOnly(wo, currentDrawerData)) {
-        alert("⚠️ งาน PM ที่ล่วงหน้ามากกว่า +2 วัน สามารถดูรายละเอียดได้อย่างเดียว ยังไม่สามารถบันทึกการทำงานได้ครับ");
-        return;
-      }
-
+    function buildSubTaskPayload(safeKey, taskNo, equipmentCode, detailId) {
       const rc = document.getElementById(`rc_${safeKey}`)?.value || "";
       const at = document.getElementById(`at_${safeKey}`)?.value || "";
       const sd = document.getElementById(`sd_${safeKey}`)?.value || "";
@@ -3342,25 +3350,45 @@
       const photoBefore = taskPhotos[`before_${safeKey}`] || "";
       const photoAfter = taskPhotos[`after_${safeKey}`] || "";
 
-      LiffAuth.showLoading("กำลังบันทึกข้อมูล...", taskNo || equipmentCode);
-      try {
-        const payload = {
-          woNo: currentActiveWO,
-          task_no: taskNo,
-          equipment_code: equipmentCode,
-          rootCause: rc,
-          actionTaken: at,
-          startDate: sd,
-          endDate: ed,
-          workingTime: wt,
-          downTime: dt,
-          measuredValue: mv,
-          photoBefore: photoBefore,
-          photoAfter: photoAfter,
-          updatedBy: activeUser ? (activeUser.displayName || activeUser.name) : "Technician"
-        };
+      return {
+        woNo: currentActiveWO,
+        detailId: detailId || "",
+        taskId: detailId || "",
+        task_no: taskNo || "",
+        equipment_code: equipmentCode || "",
+        component_code: equipmentCode || "",
+        rootCause: rc,
+        actionTaken: at,
+        startDate: sd,
+        endDate: ed,
+        workingTime: wt,
+        downTime: dt,
+        measuredValue: mv,
+        photoBefore: photoBefore,
+        photoAfter: photoAfter,
+        updatedBy: activeUser ? (activeUser.displayName || activeUser.name) : "Technician"
+      };
+    }
 
+    async function saveSubTask(safeKey, taskNo, equipmentCode, detailId = "") {
+      const wo = (currentDrawerData && currentDrawerData.wo) || {};
+      if (isPMViewOnly(wo, currentDrawerData)) {
+        alert("⚠️ งาน PM ที่ล่วงหน้ามากกว่า +2 วัน สามารถดูรายละเอียดได้อย่างเดียว ยังไม่สามารถบันทึกการทำงานได้ครับ");
+        return;
+      }
+
+      LiffAuth.showLoading("กำลังบันทึกข้อมูลและอัปโหลดรูปภาพ...", taskNo || equipmentCode);
+      try {
+        const payload = buildSubTaskPayload(safeKey, taskNo, equipmentCode, detailId);
         const res = await CmmsApi.saveSubTask(payload);
+
+        // อัปเดต URL รูปภาพที่อัปโหลดสำเร็จแล้วใน taskPhotos เพื่อไม่ให้อัปโหลดซ้ำตอนปิดทั้งใบงาน
+        if (res && res.imageBefore) {
+          taskPhotos[`before_${safeKey}`] = res.imageBefore;
+        }
+        if (res && res.imageResult) {
+          taskPhotos[`after_${safeKey}`] = res.imageResult;
+        }
 
         // Update UI Indicator
         const card = document.getElementById(`accCard_${safeKey}`);
@@ -3376,8 +3404,8 @@
         if (targetWO && Array.isArray(targetWO.subtasks)) {
           targetWO.subtasks.forEach(st => {
             if (
-              (taskNo && st.task_no === taskNo) ||
-              (equipmentCode && st.equipment_code === equipmentCode)
+              (equipmentCode && st.equipment_code === equipmentCode) ||
+              (taskNo && st.task_no === taskNo && !equipmentCode)
             ) {
               st.status = "Completed";
             }
@@ -3386,10 +3414,10 @@
           renderWorkOrdersList();
         }
 
-        alert(`บันทึกผลการปฏิบัติงาน ${taskNo || equipmentCode} เรียบร้อยแล้ว!`);
+        alert(`บันทึกผลการปฏิบัติงาน ${equipmentCode || taskNo} เรียบร้อยแล้ว!`);
       } catch (e) {
         console.error("saveSubTask Error:", e);
-        alert("เกิดข้อผิดพลาดในการบันทึก Task ย่อย");
+        alert("เกิดข้อผิดพลาดในการบันทึก Task ย่อย: " + (e.message || e));
       } finally {
         LiffAuth.hideLoading();
       }
@@ -3504,7 +3532,53 @@
           technicianNotes: technicianNote
         };
 
-        if (!isPM) {
+        if (isPM) {
+          // บันทึกและอัปโหลดรูปภาพ + รายละเอียดของทุก Component ที่ช่างกรอก/แนบไว้โดยอัตโนมัติ (แม้ช่างไม่ได้กดปุ่ม "บันทึก" ทีละรายการ)
+          const pmMetaList = Array.isArray(window._currentPMComponentsMeta) ? window._currentPMComponentsMeta : [];
+          let totalWorkHrs = 0;
+          let totalDownHrs = 0;
+
+          for (let i = 0; i < pmMetaList.length; i++) {
+            const meta = pmMetaList[i];
+            const subPayload = buildSubTaskPayload(meta.compKey, meta.taskNo, meta.equipmentCode, meta.detailId);
+            const wtNum = parseFloat(subPayload.workingTime);
+            const dtNum = parseFloat(subPayload.downTime);
+            if (!isNaN(wtNum) && wtNum > 0) totalWorkHrs += wtNum;
+            if (!isNaN(dtNum) && dtNum > 0) totalDownHrs += dtNum;
+
+            const hasAnyInput = Boolean(
+              subPayload.rootCause.trim() ||
+              subPayload.actionTaken.trim() ||
+              subPayload.startDate ||
+              subPayload.endDate ||
+              subPayload.workingTime ||
+              subPayload.downTime ||
+              subPayload.measuredValue.trim() ||
+              (subPayload.photoBefore && subPayload.photoBefore.startsWith("data:image")) ||
+              (subPayload.photoAfter && subPayload.photoAfter.startsWith("data:image"))
+            );
+
+            if (hasAnyInput) {
+              LiffAuth.showLoading(
+                `กำลังบันทึกและอัปโหลดรูป (${i + 1}/${pmMetaList.length})...`,
+                meta.equipmentCode || meta.taskNo || currentActiveWO
+              );
+              const subRes = await CmmsApi.saveSubTask(subPayload);
+              if (subRes && subRes.imageBefore) {
+                taskPhotos[`before_${meta.compKey}`] = subRes.imageBefore;
+              }
+              if (subRes && subRes.imageResult) {
+                taskPhotos[`after_${meta.compKey}`] = subRes.imageResult;
+              }
+            }
+          }
+
+          if (totalWorkHrs > 0) closingData.workTimeMinutes = Math.round(totalWorkHrs * 60);
+          if (totalDownHrs > 0) closingData.downtimeMinutes = Math.round(totalDownHrs * 60);
+          closingData.isPM = true;
+
+          LiffAuth.showLoading("กำลังส่งตรวจใบงาน PM...", currentActiveWO);
+        } else {
           const repairDate = document.getElementById("cmRepairDate")?.value || "";
           const repairTime = document.getElementById("cmRepairTime")?.value || "";
           const cleanTime = repairTime.length === 5 ? `${repairTime}:00` : repairTime;

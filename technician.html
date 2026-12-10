@@ -2617,12 +2617,12 @@
                 <!-- 3. Row 2: Start DateTime, End DateTime, Working Time (hrs) (3 Columns Grid) -->
                 <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                   <div class="form-group" style="margin-bottom: 0;">
-                    <label class="form-label">วันเวลาเริ่ม (Start DateTime)</label>
-                    <input type="datetime-local" id="sd_${compKey}" class="form-input" value="${formatDateTimeLocal(comp.start_date)}" onchange="calcWorkingTime('${compKey}')" ${disabledAttr} />
+                    <label class="form-label">วันเวลาเริ่ม (Start DateTime) <span style="color: #ef4444; font-weight: 700;">*</span></label>
+                    <input type="datetime-local" id="sd_${compKey}" class="form-input" value="${formatDateTimeLocal(comp.start_date)}" onchange="calcWorkingTime('${compKey}')" required ${disabledAttr} />
                   </div>
                   <div class="form-group" style="margin-bottom: 0;">
-                    <label class="form-label">วันเวลาเสร็จ (End DateTime)</label>
-                    <input type="datetime-local" id="ed_${compKey}" class="form-input" value="${formatDateTimeLocal(comp.end_date)}" onchange="calcWorkingTime('${compKey}')" ${disabledAttr} />
+                    <label class="form-label">วันเวลาเสร็จ (End DateTime) <span style="color: #ef4444; font-weight: 700;">*</span></label>
+                    <input type="datetime-local" id="ed_${compKey}" class="form-input" value="${formatDateTimeLocal(comp.end_date)}" onchange="calcWorkingTime('${compKey}')" required ${disabledAttr} />
                   </div>
                   <div class="form-group" style="margin-bottom: 0;">
                     <label class="form-label">Working Time (hrs)</label>
@@ -2823,15 +2823,15 @@
               <div style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px;">
                 <div>
                   <label style="font-size: 11px; color: #64748b; margin-bottom: 3px; display: block; font-weight: 600;">
-                    <i class="fa-regular fa-calendar" style="margin-right: 3px;"></i>วันที่ซ่อมเสร็จ
+                    <i class="fa-regular fa-calendar" style="margin-right: 3px;"></i>วันที่ซ่อมเสร็จ <span style="color: #ef4444; font-weight: 700;">*</span>
                   </label>
-                  <input type="date" id="cmRepairDate" class="form-input" value="${defaultDate}" onchange="recalcDowntimeAuto()" oninput="recalcDowntimeAuto()" />
+                  <input type="date" id="cmRepairDate" class="form-input" value="${defaultDate}" onchange="recalcDowntimeAuto()" oninput="recalcDowntimeAuto()" required />
                 </div>
                 <div>
                   <label style="font-size: 11px; color: #64748b; margin-bottom: 3px; display: block; font-weight: 600;">
-                    <i class="fa-regular fa-clock" style="margin-right: 3px;"></i>เวลาซ่อมเสร็จ (24:00)
+                    <i class="fa-regular fa-clock" style="margin-right: 3px;"></i>เวลาซ่อมเสร็จ (24:00) <span style="color: #ef4444; font-weight: 700;">*</span>
                   </label>
-                  <input type="time" id="cmRepairTime" class="form-input" value="${defaultTime}" onchange="recalcDowntimeAuto()" oninput="recalcDowntimeAuto()" />
+                  <input type="time" id="cmRepairTime" class="form-input" value="${defaultTime}" onchange="recalcDowntimeAuto()" oninput="recalcDowntimeAuto()" required />
                 </div>
               </div>
 
@@ -3406,10 +3406,58 @@
       };
     }
 
+    function highlightRequiredInput(el, accordionBodyId) {
+      if (accordionBodyId) {
+        const bodyEl = document.getElementById(accordionBodyId);
+        if (bodyEl && !bodyEl.classList.contains("open")) {
+          bodyEl.classList.add("open");
+        }
+      }
+      if (el) {
+        el.focus();
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.style.border = "2px solid #ef4444";
+        el.style.boxShadow = "0 0 0 3px rgba(239, 68, 68, 0.25)";
+        setTimeout(() => {
+          el.style.border = "";
+          el.style.boxShadow = "";
+        }, 3500);
+      }
+    }
+
+    function validateSubTaskDates(safeKey, label) {
+      const sdEl = document.getElementById(`sd_${safeKey}`);
+      const edEl = document.getElementById(`ed_${safeKey}`);
+      const sd = (sdEl?.value || "").trim();
+      const ed = (edEl?.value || "").trim();
+      const targetName = label || safeKey;
+
+      if (!sd) {
+        alert(`⚠️ กรุณาระบุ "วันเวลาเริ่ม (Start DateTime)" สำหรับ ${targetName} ก่อนบันทึก`);
+        highlightRequiredInput(sdEl, `body_${safeKey}`);
+        return false;
+      }
+      if (!ed) {
+        alert(`⚠️ กรุณาระบุ "วันเวลาเสร็จ (End DateTime)" สำหรับ ${targetName} ก่อนบันทึก`);
+        highlightRequiredInput(edEl, `body_${safeKey}`);
+        return false;
+      }
+      if (new Date(ed).getTime() < new Date(sd).getTime()) {
+        alert(`⚠️ "วันเวลาเสร็จ" ต้องไม่น้อยกว่า "วันเวลาเริ่ม" สำหรับ ${targetName}`);
+        highlightRequiredInput(edEl, `body_${safeKey}`);
+        return false;
+      }
+      return true;
+    }
+
     async function saveSubTask(safeKey, taskNo, equipmentCode, detailId = "") {
       const wo = (currentDrawerData && currentDrawerData.wo) || {};
       if (isPMViewOnly(wo, currentDrawerData)) {
         alert("⚠️ งาน PM ที่ล่วงหน้ามากกว่า +2 วัน สามารถดูรายละเอียดได้อย่างเดียว ยังไม่สามารถบันทึกการทำงานได้ครับ");
+        return;
+      }
+
+      if (!validateSubTaskDates(safeKey, equipmentCode || taskNo)) {
         return;
       }
 
@@ -3470,7 +3518,33 @@
         alert("⚠️ งาน PM ที่ล่วงหน้ามากกว่า +2 วัน สามารถดูรายละเอียดได้อย่างเดียว ยังไม่สามารถปิดใบงานได้ครับ");
         return;
       }
+      const isPM = isPMWorkOrder(wo, currentDrawerData);
       const isBM = isBMWorkOrder(wo, currentDrawerData);
+
+      // ตรวจสอบเงื่อนไขงาน PM: บังคับกรอกวันเวลาเริ่มและวันเวลาเสร็จทุก Component
+      if (isPM) {
+        const pmMetaList = Array.isArray(window._currentPMComponentsMeta) ? window._currentPMComponentsMeta : [];
+        for (let i = 0; i < pmMetaList.length; i++) {
+          const meta = pmMetaList[i];
+          if (!validateSubTaskDates(meta.compKey, meta.equipmentCode || meta.taskNo)) {
+            return;
+          }
+        }
+      } else {
+        // ตรวจสอบวันเวลาซ่อมเสร็จสำหรับงาน BM/CM
+        const repairDateEl = document.getElementById("cmRepairDate");
+        const repairTimeEl = document.getElementById("cmRepairTime");
+        if (!repairDateEl?.value?.trim()) {
+          alert("⚠️ กรุณาระบุ \"วันที่ซ่อมเสร็จ\" ก่อนทำการบันทึกปิดใบงาน");
+          highlightRequiredInput(repairDateEl);
+          return;
+        }
+        if (!repairTimeEl?.value?.trim()) {
+          alert("⚠️ กรุณาระบุ \"เวลาซ่อมเสร็จ\" ก่อนทำการบันทึกปิดใบงาน");
+          highlightRequiredInput(repairTimeEl);
+          return;
+        }
+      }
 
       if (isBM) {
         const rootCause = document.getElementById("cmRootCause")?.value?.trim();
@@ -3525,6 +3599,34 @@
       const targetWO = groupedWorkOrders.find(w => w.woNo === currentActiveWO);
       const isPM = isPMWorkOrder(wo, currentDrawerData);
       const isBM = isBMWorkOrder(wo, currentDrawerData);
+
+      // ตรวจสอบเงื่อนไขงาน PM: บังคับกรอกวันเวลาเริ่มและวันเวลาเสร็จทุก Component
+      if (isPM) {
+        const pmMetaList = Array.isArray(window._currentPMComponentsMeta) ? window._currentPMComponentsMeta : [];
+        for (let i = 0; i < pmMetaList.length; i++) {
+          const meta = pmMetaList[i];
+          if (!validateSubTaskDates(meta.compKey, meta.equipmentCode || meta.taskNo)) {
+            closeCloseModal();
+            return;
+          }
+        }
+      } else {
+        // ตรวจสอบวันเวลาซ่อมเสร็จสำหรับงาน BM/CM
+        const repairDateEl = document.getElementById("cmRepairDate");
+        const repairTimeEl = document.getElementById("cmRepairTime");
+        if (!repairDateEl?.value?.trim()) {
+          closeCloseModal();
+          alert("⚠️ กรุณาระบุ \"วันที่ซ่อมเสร็จ\" ก่อนทำการบันทึกปิดใบงาน");
+          highlightRequiredInput(repairDateEl);
+          return;
+        }
+        if (!repairTimeEl?.value?.trim()) {
+          closeCloseModal();
+          alert("⚠️ กรุณาระบุ \"เวลาซ่อมเสร็จ\" ก่อนทำการบันทึกปิดใบงาน");
+          highlightRequiredInput(repairTimeEl);
+          return;
+        }
+      }
 
       // ตรวจสอบกรณี BM ซ้ำอีกครั้งก่อนส่ง API
       if (isBM) {

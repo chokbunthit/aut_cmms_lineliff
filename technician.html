@@ -2712,9 +2712,20 @@
         const targetWO = groupedWorkOrders.find(w => w.woNo === (wo.woNo || wo.wo_code || currentActiveWO));
         const isBM = isBMWorkOrder(wo, data);
 
+        let defaultStartDate = "";
+        let defaultStartTime = "";
         let defaultDate = "";
         let defaultTime = "";
         const pad = (n) => String(n).padStart(2, '0');
+        if (closing.startDate && closing.startDate !== "-") {
+          const sd = new Date(closing.startDate);
+          if (!isNaN(sd.getTime())) {
+            defaultStartDate = `${sd.getFullYear()}-${pad(sd.getMonth() + 1)}-${pad(sd.getDate())}`;
+            if (String(closing.startDate).includes("T") || String(closing.startDate).includes(":")) {
+              defaultStartTime = `${pad(sd.getHours())}:${pad(sd.getMinutes())}`;
+            }
+          }
+        }
         if (closing.endDate) {
           const d = new Date(closing.endDate);
           if (!isNaN(d.getTime())) {
@@ -2809,17 +2820,34 @@
               <textarea id="cmActionTaken" class="form-textarea" placeholder="ระบุขั้นตอนการแก้ไข เช่น เปลี่ยนอะไหล่, ปรับเทียบระบบ..." required>${closing.actionTaken || ''}</textarea>
             </div>
 
-            <!-- Repair Finished Date & Time (แยกวันที่ และเวลา 24 ชม.) -->
+            <!-- Repair Start & Finished Date & Time (แยกวันที่ และเวลา 24 ชม.) -->
             <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; margin-bottom: 12px;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
                 <label class="form-label" style="margin-bottom: 0; font-weight: 700; color: #1e293b; font-size: 12px;">
-                  <i class="fa-solid fa-clock" style="color: #0284c7; margin-right: 5px;"></i>วันที่และเวลาซ่อมเสร็จ (24 ชม.)
+                  <i class="fa-solid fa-clock" style="color: #0284c7; margin-right: 5px;"></i>วันเวลาเริ่มซ่อม - ซ่อมเสร็จ (24 ชม.)
                 </label>
                 <span class="badge ${isBM ? 'tag-bm' : 'tag-cm'}" style="font-size: 10px; padding: 2px 8px;">
-                  ${isBM ? 'BM คำนวณ Downtime อัตโนมัติ' : 'เวลาซ่อมเสร็จสิ้น'}
+                  ${isBM ? 'BM คำนวณ Downtime อัตโนมัติ' : 'CM ไม่คำนวณ Downtime'}
                 </span>
               </div>
 
+              <!-- Row 1: วันเวลาเริ่มซ่อม (บังคับ) -->
+              <div style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px; margin-bottom: 10px;">
+                <div>
+                  <label style="font-size: 11px; color: #1d4ed8; margin-bottom: 3px; display: block; font-weight: 600;">
+                    <i class="fa-solid fa-play" style="margin-right: 3px; font-size: 9px;"></i>วันที่เริ่มซ่อม <span style="color: #ef4444; font-weight: 700;">*</span>
+                  </label>
+                  <input type="date" id="cmStartDate" class="form-input" value="${defaultStartDate}" onchange="recalcDowntimeAuto()" oninput="recalcDowntimeAuto()" required />
+                </div>
+                <div>
+                  <label style="font-size: 11px; color: #1d4ed8; margin-bottom: 3px; display: block; font-weight: 600;">
+                    <i class="fa-regular fa-clock" style="margin-right: 3px;"></i>เวลาเริ่มซ่อม (24:00) <span style="color: #ef4444; font-weight: 700;">*</span>
+                  </label>
+                  <input type="time" id="cmStartTime" class="form-input" value="${defaultStartTime}" onchange="recalcDowntimeAuto()" oninput="recalcDowntimeAuto()" required />
+                </div>
+              </div>
+
+              <!-- Row 2: วันเวลาซ่อมเสร็จ (บังคับ) -->
               <div style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px;">
                 <div>
                   <label style="font-size: 11px; color: #64748b; margin-bottom: 3px; display: block; font-weight: 600;">
@@ -2835,8 +2863,8 @@
                 </div>
               </div>
 
-              <!-- Calculation info summary box -->
-              <div id="cmDowntimeCalcInfo" style="margin-top: 8px; font-size: 11.5px; line-height: 1.4; color: #0369a1; background: #e0f2fe; border: 1px solid #bae6fd; border-radius: 6px; padding: 6px 10px;">
+              <!-- Calculation info summary box (แสดงเฉพาะงาน BM) -->
+              <div id="cmDowntimeCalcInfo" style="display: ${isBM ? 'block' : 'none'}; margin-top: 8px; font-size: 11.5px; line-height: 1.4; color: #0369a1; background: #e0f2fe; border: 1px solid #bae6fd; border-radius: 6px; padding: 6px 10px;">
               </div>
             </div>
 
@@ -2848,9 +2876,9 @@
               <div class="form-group">
                 <label class="form-label">
                   เครื่องหยุดทำงาน (Downtime นาที)
-                  <span style="font-size: 10px; color: #d97706; font-weight: normal;">(Auto คำนวณ)</span>
+                  ${isBM ? '<span style="font-size: 10px; color: #d97706; font-weight: normal;">(Auto คำนวณ)</span>' : '<span style="font-size: 10px; color: #64748b; font-weight: normal;">(ไม่คำนวณอัตโนมัติ)</span>'}
                 </label>
-                <input type="number" id="cmDowntime" class="form-input" placeholder="นาที" value="${closing.downtimeMinutes || 0}" />
+                <input type="number" id="cmDowntime" class="form-input" placeholder="นาที" value="${isBM ? (closing.downtimeMinutes || 0) : 0}" />
               </div>
             </div>
 
@@ -2928,18 +2956,37 @@
       const req = data.request || {};
       const wo = data.wo || {};
       const closing = data.closingForm || {};
+      const isBM = isBMWorkOrder(wo, data);
 
-      // 1. หาเวลาจุดเริ่มต้นแจ้งซ่อม (Start of Downtime)
+      const startDateVal = document.getElementById("cmStartDate")?.value;
+      const startTimeVal = document.getElementById("cmStartTime")?.value;
+      const dateVal = document.getElementById("cmRepairDate")?.value;
+      const timeVal = document.getElementById("cmRepairTime")?.value;
+      const workTimeInput = document.getElementById("cmWorkTime");
+      const downtimeInput = document.getElementById("cmDowntime");
+      const infoEl = document.getElementById("cmDowntimeCalcInfo");
+
+      // คำนวณ Work Time (นาที) อัตโนมัติจาก วันเวลาเริ่มซ่อม -> วันเวลาซ่อมเสร็จ
+      if (startDateVal && startTimeVal && dateVal && timeVal && workTimeInput) {
+        const sD = new Date(`${startDateVal}T${startTimeVal}:00`);
+        const eD = new Date(`${dateVal}T${timeVal}:00`);
+        if (!isNaN(sD.getTime()) && !isNaN(eD.getTime()) && eD.getTime() >= sD.getTime()) {
+          workTimeInput.value = Math.max(0, Math.round((eD.getTime() - sD.getTime()) / (1000 * 60)));
+        }
+      }
+
+      // งาน CM ไม่ต้องคำนวณ Downtime อัตโนมัติ
+      if (!isBM) {
+        if (infoEl) infoEl.style.display = "none";
+        return;
+      }
+
+      // 1. หาเวลาจุดเริ่มต้นแจ้งซ่อม (Start of Downtime สำหรับ BM)
       // ลำดับความสำคัญ: req.created_at -> closing.requestCreatedAt -> wo.created_at -> req.request_date
       let startRaw = req.created_at || closing.requestCreatedAt || wo.created_at;
       if (!startRaw && req.request_date) {
         startRaw = `${req.request_date}T08:00:00`;
       }
-
-      const dateVal = document.getElementById("cmRepairDate")?.value;
-      const timeVal = document.getElementById("cmRepairTime")?.value;
-      const downtimeInput = document.getElementById("cmDowntime");
-      const infoEl = document.getElementById("cmDowntimeCalcInfo");
 
       if (!dateVal || !timeVal || !startRaw) {
         if (infoEl) infoEl.style.display = "none";
@@ -3512,6 +3559,42 @@
      * CLOSE ENTIRE WORK ORDER
      * =========================================================
      */
+    function validateBmCmDates() {
+      const startDateEl = document.getElementById("cmStartDate");
+      const startTimeEl = document.getElementById("cmStartTime");
+      const repairDateEl = document.getElementById("cmRepairDate");
+      const repairTimeEl = document.getElementById("cmRepairTime");
+
+      if (!startDateEl?.value?.trim()) {
+        alert("⚠️ กรุณาระบุ \"วันที่เริ่มซ่อม\" ก่อนทำการบันทึกปิดใบงาน");
+        highlightRequiredInput(startDateEl);
+        return false;
+      }
+      if (!startTimeEl?.value?.trim()) {
+        alert("⚠️ กรุณาระบุ \"เวลาเริ่มซ่อม\" ก่อนทำการบันทึกปิดใบงาน");
+        highlightRequiredInput(startTimeEl);
+        return false;
+      }
+      if (!repairDateEl?.value?.trim()) {
+        alert("⚠️ กรุณาระบุ \"วันที่ซ่อมเสร็จ\" ก่อนทำการบันทึกปิดใบงาน");
+        highlightRequiredInput(repairDateEl);
+        return false;
+      }
+      if (!repairTimeEl?.value?.trim()) {
+        alert("⚠️ กรุณาระบุ \"เวลาซ่อมเสร็จ\" ก่อนทำการบันทึกปิดใบงาน");
+        highlightRequiredInput(repairTimeEl);
+        return false;
+      }
+      const startDt = new Date(`${startDateEl.value}T${startTimeEl.value}:00`);
+      const endDt = new Date(`${repairDateEl.value}T${repairTimeEl.value}:00`);
+      if (!isNaN(startDt.getTime()) && !isNaN(endDt.getTime()) && endDt.getTime() < startDt.getTime()) {
+        alert("⚠️ \"วันเวลาซ่อมเสร็จ\" ต้องไม่น้อยกว่า \"วันเวลาเริ่มซ่อม\"");
+        highlightRequiredInput(repairDateEl);
+        return false;
+      }
+      return true;
+    }
+
     function openCloseModal() {
       const wo = (currentDrawerData && currentDrawerData.wo) || {};
       if (isPMViewOnly(wo, currentDrawerData)) {
@@ -3531,19 +3614,7 @@
           }
         }
       } else {
-        // ตรวจสอบวันเวลาซ่อมเสร็จสำหรับงาน BM/CM
-        const repairDateEl = document.getElementById("cmRepairDate");
-        const repairTimeEl = document.getElementById("cmRepairTime");
-        if (!repairDateEl?.value?.trim()) {
-          alert("⚠️ กรุณาระบุ \"วันที่ซ่อมเสร็จ\" ก่อนทำการบันทึกปิดใบงาน");
-          highlightRequiredInput(repairDateEl);
-          return;
-        }
-        if (!repairTimeEl?.value?.trim()) {
-          alert("⚠️ กรุณาระบุ \"เวลาซ่อมเสร็จ\" ก่อนทำการบันทึกปิดใบงาน");
-          highlightRequiredInput(repairTimeEl);
-          return;
-        }
+        if (!validateBmCmDates()) return;
       }
 
       if (isBM) {
@@ -3611,19 +3682,8 @@
           }
         }
       } else {
-        // ตรวจสอบวันเวลาซ่อมเสร็จสำหรับงาน BM/CM
-        const repairDateEl = document.getElementById("cmRepairDate");
-        const repairTimeEl = document.getElementById("cmRepairTime");
-        if (!repairDateEl?.value?.trim()) {
+        if (!validateBmCmDates()) {
           closeCloseModal();
-          alert("⚠️ กรุณาระบุ \"วันที่ซ่อมเสร็จ\" ก่อนทำการบันทึกปิดใบงาน");
-          highlightRequiredInput(repairDateEl);
-          return;
-        }
-        if (!repairTimeEl?.value?.trim()) {
-          closeCloseModal();
-          alert("⚠️ กรุณาระบุ \"เวลาซ่อมเสร็จ\" ก่อนทำการบันทึกปิดใบงาน");
-          highlightRequiredInput(repairTimeEl);
           return;
         }
       }
@@ -3717,18 +3777,24 @@
 
           LiffAuth.showLoading("กำลังส่งตรวจใบงาน PM...", currentActiveWO);
         } else {
+          const startDateVal = document.getElementById("cmStartDate")?.value || "";
+          const startTimeVal = document.getElementById("cmStartTime")?.value || "";
+          const cleanStartTime = startTimeVal.length === 5 ? `${startTimeVal}:00` : startTimeVal;
+          const finalStartDate = (startDateVal && startTimeVal) ? `${startDateVal}T${cleanStartTime}+07:00` : "";
+
           const repairDate = document.getElementById("cmRepairDate")?.value || "";
           const repairTime = document.getElementById("cmRepairTime")?.value || "";
           const cleanTime = repairTime.length === 5 ? `${repairTime}:00` : repairTime;
           const finalEndDate = (repairDate && repairTime) ? `${repairDate}T${cleanTime}+07:00` : new Date().toISOString();
 
+          closingData.startDate = finalStartDate;
           closingData.repairDate = repairDate;
           closingData.repairTime = repairTime;
           closingData.endDate = finalEndDate;
           closingData.rootCause = document.getElementById("cmRootCause")?.value || "";
           closingData.actionTaken = document.getElementById("cmActionTaken")?.value || "";
           closingData.workTimeMinutes = document.getElementById("cmWorkTime")?.value || 30;
-          closingData.downtimeMinutes = document.getElementById("cmDowntime")?.value || 0;
+          closingData.downtimeMinutes = isBM ? (document.getElementById("cmDowntime")?.value || 0) : (document.getElementById("cmDowntime")?.value || 0);
           closingData.downtimeCode = document.getElementById("cmDowntimeCode")?.value || "";
           closingData.spareParts = document.getElementById("cmSpareParts")?.value || "";
           closingData.photoBefore = taskPhotos["cm_before"] || "";

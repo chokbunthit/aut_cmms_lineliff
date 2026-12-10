@@ -2739,6 +2739,25 @@
           defaultTime = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
         }
 
+        // เวลาแจ้งซ่อมต้นทาง เพื่อใช้แสดงอ้างอิงและกำหนด min date สำหรับวันเวลาเริ่มซ่อม
+        let reqMinDateAttr = "";
+        let reqCreatedDisplay = "";
+        const reqCreatedRaw = req.created_at || closing.requestCreatedAt || wo.created_at || (req.request_date ? `${req.request_date}T00:00:00` : "");
+        if (reqCreatedRaw) {
+          const rObj = new Date(reqCreatedRaw);
+          if (!isNaN(rObj.getTime())) {
+            reqMinDateAttr = `${rObj.getFullYear()}-${pad(rObj.getMonth() + 1)}-${pad(rObj.getDate())}`;
+            reqCreatedDisplay = rObj.toLocaleString("th-TH", {
+              year: "numeric",
+              month: "short",
+              day: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: false
+            });
+          }
+        }
+
         const bmTasks = data.bmStandardTasks || (data.bmStandardTask ? [data.bmStandardTask] : []);
         let bmTaskHtml = "";
         if (isBM && bmTasks.length > 0) {
@@ -2831,13 +2850,13 @@
                 </span>
               </div>
 
-              <!-- Row 1: วันเวลาเริ่มซ่อม (บังคับ) -->
-              <div style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px; margin-bottom: 10px;">
+              <!-- Row 1: วันเวลาเริ่มซ่อม (บังคับ และต้องไม่ก่อนเวลาแจ้งซ่อม) -->
+              <div style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px; margin-bottom: 6px;">
                 <div>
                   <label style="font-size: 11px; color: #1d4ed8; margin-bottom: 3px; display: block; font-weight: 600;">
                     <i class="fa-solid fa-play" style="margin-right: 3px; font-size: 9px;"></i>วันที่เริ่มซ่อม <span style="color: #ef4444; font-weight: 700;">*</span>
                   </label>
-                  <input type="date" id="cmStartDate" class="form-input" value="${defaultStartDate}" onchange="recalcDowntimeAuto()" oninput="recalcDowntimeAuto()" required />
+                  <input type="date" id="cmStartDate" class="form-input" value="${defaultStartDate}" ${reqMinDateAttr ? `min="${reqMinDateAttr}"` : ''} onchange="recalcDowntimeAuto()" oninput="recalcDowntimeAuto()" required />
                 </div>
                 <div>
                   <label style="font-size: 11px; color: #1d4ed8; margin-bottom: 3px; display: block; font-weight: 600;">
@@ -2846,6 +2865,12 @@
                   <input type="time" id="cmStartTime" class="form-input" value="${defaultStartTime}" onchange="recalcDowntimeAuto()" oninput="recalcDowntimeAuto()" required />
                 </div>
               </div>
+              ${reqCreatedDisplay ? `
+                <div style="font-size: 10.5px; color: #64748b; margin-bottom: 8px;">
+                  <i class="fa-regular fa-bell" style="margin-right: 3px; color: #0284c7;"></i>เวลาแจ้งซ่อม: <strong style="color: #334155;">${reqCreatedDisplay} น.</strong> (เริ่มซ่อมต้องไม่ก่อนเวลานี้)
+                </div>
+              ` : ''}
+              <div id="cmStartDateWarn" style="display: none; margin-bottom: 10px; font-size: 11px; font-weight: 600; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; padding: 6px 10px;"></div>
 
               <!-- Row 2: วันเวลาซ่อมเสร็จ (บังคับ) -->
               <div style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 10px;">
@@ -2853,7 +2878,7 @@
                   <label style="font-size: 11px; color: #64748b; margin-bottom: 3px; display: block; font-weight: 600;">
                     <i class="fa-regular fa-calendar" style="margin-right: 3px;"></i>วันที่ซ่อมเสร็จ <span style="color: #ef4444; font-weight: 700;">*</span>
                   </label>
-                  <input type="date" id="cmRepairDate" class="form-input" value="${defaultDate}" onchange="recalcDowntimeAuto()" oninput="recalcDowntimeAuto()" required />
+                  <input type="date" id="cmRepairDate" class="form-input" value="${defaultDate}" ${reqMinDateAttr ? `min="${reqMinDateAttr}"` : ''} onchange="recalcDowntimeAuto()" oninput="recalcDowntimeAuto()" required />
                 </div>
                 <div>
                   <label style="font-size: 11px; color: #64748b; margin-bottom: 3px; display: block; font-weight: 600;">
@@ -2965,6 +2990,27 @@
       const workTimeInput = document.getElementById("cmWorkTime");
       const downtimeInput = document.getElementById("cmDowntime");
       const infoEl = document.getElementById("cmDowntimeCalcInfo");
+      const startWarnEl = document.getElementById("cmStartDateWarn");
+
+      // ตรวจสอบเรียลไทม์ว่าวันเวลาเริ่มซ่อมไม่ก่อนเวลาแจ้งซ่อม
+      const reqMinObj = getRequestCreatedDateObj();
+      if (startWarnEl) {
+        if (startDateVal && startTimeVal && reqMinObj) {
+          const sCheck = new Date(`${startDateVal}T${startTimeVal}:00`);
+          if (!isNaN(sCheck.getTime()) && sCheck.getTime() < reqMinObj.getTime()) {
+            const reqTxt = reqMinObj.toLocaleString("th-TH", {
+              year: "numeric", month: "short", day: "numeric",
+              hour: "2-digit", minute: "2-digit", hour12: false
+            });
+            startWarnEl.style.display = "block";
+            startWarnEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="margin-right: 4px;"></i>วันเวลาเริ่มซ่อมต้องไม่ก่อนเวลาแจ้งซ่อม (${reqTxt} น.)`;
+          } else {
+            startWarnEl.style.display = "none";
+          }
+        } else {
+          startWarnEl.style.display = "none";
+        }
+      }
 
       // คำนวณ Work Time (นาที) อัตโนมัติจาก วันเวลาเริ่มซ่อม -> วันเวลาซ่อมเสร็จ
       if (startDateVal && startTimeVal && dateVal && timeVal && workTimeInput) {
@@ -3559,6 +3605,20 @@
      * CLOSE ENTIRE WORK ORDER
      * =========================================================
      */
+    function getRequestCreatedDateObj() {
+      const data = currentDrawerData || {};
+      const req = data.request || {};
+      const wo = data.wo || {};
+      const closing = data.closingForm || {};
+      const raw = req.created_at || closing.requestCreatedAt || wo.created_at || (req.request_date ? `${req.request_date}T00:00:00` : "");
+      if (!raw) return null;
+      const d = new Date(raw);
+      if (isNaN(d.getTime())) return null;
+      // ตัดวินาทีออกเพื่อให้เทียบกับ input time (HH:mm) ได้อย่างยุติธรรม
+      d.setSeconds(0, 0);
+      return d;
+    }
+
     function validateBmCmDates() {
       const startDateEl = document.getElementById("cmStartDate");
       const startTimeEl = document.getElementById("cmStartTime");
@@ -3585,8 +3645,24 @@
         highlightRequiredInput(repairTimeEl);
         return false;
       }
+
       const startDt = new Date(`${startDateEl.value}T${startTimeEl.value}:00`);
       const endDt = new Date(`${repairDateEl.value}T${repairTimeEl.value}:00`);
+
+      // บังคับ: วันเวลาเริ่มซ่อมต้องไม่ก่อนวันเวลาแจ้งซ่อม (ป้องกัน KPI Response Time ติดลบ)
+      const reqCreatedDt = getRequestCreatedDateObj();
+      if (reqCreatedDt && !isNaN(startDt.getTime()) && startDt.getTime() < reqCreatedDt.getTime()) {
+        const reqFormatted = reqCreatedDt.toLocaleString("th-TH", {
+          year: "numeric", month: "short", day: "numeric",
+          hour: "2-digit", minute: "2-digit", hour12: false
+        });
+        alert(`⚠️ "วันเวลาเริ่มซ่อม" ต้องไม่ก่อน "วันเวลาแจ้งซ่อม" (${reqFormatted} น.)\nกรุณาตรวจสอบและแก้ไขวันเวลาเริ่มซ่อมใหม่อีกครั้ง`);
+        const pad2 = (n) => String(n).padStart(2, "0");
+        const reqDateOnly = `${reqCreatedDt.getFullYear()}-${pad2(reqCreatedDt.getMonth() + 1)}-${pad2(reqCreatedDt.getDate())}`;
+        highlightRequiredInput(startDateEl.value < reqDateOnly ? startDateEl : startTimeEl);
+        return false;
+      }
+
       if (!isNaN(startDt.getTime()) && !isNaN(endDt.getTime()) && endDt.getTime() < startDt.getTime()) {
         alert("⚠️ \"วันเวลาซ่อมเสร็จ\" ต้องไม่น้อยกว่า \"วันเวลาเริ่มซ่อม\"");
         highlightRequiredInput(repairDateEl);

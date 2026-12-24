@@ -425,8 +425,24 @@
   <script>
     const LIFF_ID = "2011076529-EKhCiseU";
 
-    function getRedirectUrl() {
-      let target = "index.html";
+    function isTechnicianOnlyUser(user) {
+      if (!user) return false;
+      const roleStr = String(user.role || user.accessRights || user.access_rights || "").trim().toLowerCase();
+      if (!roleStr) return false;
+      const isManager =
+        roleStr === "manager" ||
+        roleStr === "admin" ||
+        roleStr === "supervisor" ||
+        roleStr === "lead" ||
+        roleStr.includes("ผู้จัดการ") ||
+        roleStr.includes("หัวหน้า") ||
+        roleStr.includes("mgr");
+      if (isManager) return false;
+      return roleStr.includes("tech") || roleStr.includes("ช่าง");
+    }
+
+    function getRedirectUrl(user) {
+      let target = isTechnicianOnlyUser(user) ? "technician.html" : "index.html";
       try {
         const params = new URLSearchParams(window.location.search);
         const red = params.get("redirect");
@@ -512,8 +528,9 @@
 
         if (res && res.status === "success" && res.data) {
           // บันทึก Session เข้าสู่ระบบ
-          LiffAuth.loginWithCredentials(res.data);
-          window.location.href = getRedirectUrl();
+          const loggedInUser = LiffAuth.loginWithCredentials(res.data);
+          try { sessionStorage.setItem("cmms_tech_home_redirected", "1"); } catch (e) { }
+          window.location.href = getRedirectUrl(loggedInUser);
           return;
         }
 
@@ -546,7 +563,9 @@
         if (!liff.isLoggedIn()) {
           liff.login();
         } else {
-          window.location.href = getRedirectUrl();
+          const syncedUser = await LiffAuth.init({ liffId: LIFF_ID, requiredAuth: false });
+          try { sessionStorage.setItem("cmms_tech_home_redirected", "1"); } catch (e) { }
+          window.location.href = getRedirectUrl(syncedUser);
         }
       } catch (err) {
         console.error("LINE Login error:", err);
@@ -563,14 +582,16 @@
       try {
         const cached = LiffAuth.getUser();
         if (cached && cached.isLoggedIn) {
-          window.location.href = getRedirectUrl();
+          window.location.href = getRedirectUrl(cached);
           return;
         }
 
         if (typeof liff !== "undefined") {
           await liff.init({ liffId: LIFF_ID });
           if (liff.isLoggedIn()) {
-            window.location.href = getRedirectUrl();
+            const syncedUser = await LiffAuth.init({ liffId: LIFF_ID, requiredAuth: false });
+            try { sessionStorage.setItem("cmms_tech_home_redirected", "1"); } catch (e) { }
+            window.location.href = getRedirectUrl(syncedUser);
           }
         }
       } catch (err) {

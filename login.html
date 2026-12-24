@@ -361,10 +361,10 @@
       <!-- Username / Password Login Form -->
       <form id="credentialsLoginForm" class="login-form" onsubmit="handleCredentialsLogin(event)">
         <div class="form-group-login">
-          <label for="inputUsername">ชื่อผู้ใช้งาน (Username):</label>
+          <label for="inputUsername">ชื่อผู้ใช้งาน / ชื่อ-นามสกุล (Username / Name):</label>
           <div class="input-icon-wrapper">
             <i class="fa-solid fa-user input-icon"></i>
-            <input type="text" id="inputUsername" class="login-input" placeholder="ระบุชื่อผู้ใช้งาน"
+            <input type="text" id="inputUsername" class="login-input" placeholder="ระบุ Username, รหัสพนักงาน หรือ ชื่อ-นามสกุล"
               autocomplete="username" required />
           </div>
         </div>
@@ -385,7 +385,7 @@
         <button type="submit" id="btnCredentialsLogin" class="btn-login-username">
           <div class="loading-spinner-small"></div>
           <span class="btn-text">
-            <i class="fa-solid fa-arrow-right-to-bracket" style="margin-right: 4px;"></i> เข้าสู่ระบบด้วย Username
+            <i class="fa-solid fa-arrow-right-to-bracket" style="margin-right: 4px;"></i> เข้าสู่ระบบ
           </span>
         </button>
       </form>

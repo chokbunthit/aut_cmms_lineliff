@@ -644,20 +644,31 @@
     }
 
     /**
-     * ล้างแคชและรีโหลดหน้าใหม่
+     * ล้างแคชและรีโหลดหน้าใหม่ (ลบเฉพาะแคชของ CMMS โดยไม่ลบ LIFF_STORE ของ LINE SDK)
      */
     function clearCacheAndReload() {
       if (confirm("คุณต้องการล้างข้อมูลแคชและรีโหลดหน้าใหม่ใช่หรือไม่?")) {
-        localStorage.clear();
-        sessionStorage.clear();
-        // บังคับรีโหลดหน้าเว็บใหม่โดยเพิ่ม timestamp ป้องกันแคชใน LINE WebView
         try {
-          const url = new URL(window.location.href);
-          url.searchParams.set("_t", Date.now().toString());
-          window.location.replace(url.toString());
+          const keysToRemove = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (!k) continue;
+            // ห้ามลบคีย์ LIFF_STORE:* ของ LINE LIFF SDK
+            if (k.startsWith("LIFF_STORE")) continue;
+            if (k.startsWith("cmms_") || k === "userSession") {
+              keysToRemove.push(k);
+            }
+          }
+          keysToRemove.forEach((k) => localStorage.removeItem(k));
         } catch (e) {
-          window.location.reload();
+          console.warn("Clear cache warning:", e);
         }
+
+        try {
+          sessionStorage.removeItem("cmms_tech_home_redirected");
+        } catch (e) { }
+
+        window.location.reload();
       }
     }
 
@@ -692,7 +703,7 @@
         await liff.init({ liffId: LiffAuth.DEFAULT_LIFF_ID });
 
         if (!liff.isLoggedIn()) {
-          liff.login();
+          liff.login({ redirectUri: window.location.origin + window.location.pathname });
         } else {
           location.reload();
         }

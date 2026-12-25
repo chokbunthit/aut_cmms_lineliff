@@ -193,7 +193,8 @@ const LiffAuth = (function () {
             const apiRes = await CmmsApi.getUserProfile(currentUser.userId, {
               name: currentUser.displayName,
               displayName: currentUser.displayName,
-              pictureUrl: currentUser.pictureUrl
+              pictureUrl: currentUser.pictureUrl,
+              isLogin: true
             });
 
             if (apiRes && apiRes.status === "success" && apiRes.data) {

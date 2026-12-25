@@ -571,7 +571,8 @@
               CmmsApi.getUserProfile(profile.userId, {
                 name: profile.displayName,
                 displayName: profile.displayName,
-                pictureUrl: profile.pictureUrl
+                pictureUrl: profile.pictureUrl,
+                isLogin: true
               }),
               new Promise((_, reject) => setTimeout(() => reject(new Error("profile sync timeout")), 4000))
             ]);

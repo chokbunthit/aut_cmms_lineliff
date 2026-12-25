@@ -546,6 +546,72 @@
     }
 
     /**
+     * ดึง Profile จาก LINE ที่ init แล้ว + ซิงก์ Role จาก Backend แล้ว Redirect ไปหน้าที่ถูกต้อง
+     */
+    async function syncLineProfileAndRedirect() {
+      let syncedUser = null;
+      try {
+        const profile = await liff.getProfile();
+        syncedUser = {
+          userId: profile.userId || "",
+          displayName: profile.displayName || "ผู้ใช้งาน LINE",
+          name: profile.displayName || "ผู้ใช้งาน LINE",
+          pictureUrl: profile.pictureUrl || "",
+          role: "user",
+          accessRights: "user",
+          deptCode: "",
+          empCode: "",
+          username: ""
+        };
+
+        // พยายามดึงข้อมูล Role จาก Backend (Timeout 4 วินาที เพื่อไม่ให้ค้างหน้า Login)
+        if (typeof CmmsApi !== "undefined" && CmmsApi.getUserProfile && profile.userId) {
+          try {
+            const apiRes = await Promise.race([
+              CmmsApi.getUserProfile(profile.userId, {
+                name: profile.displayName,
+                displayName: profile.displayName,
+                pictureUrl: profile.pictureUrl
+              }),
+              new Promise((_, reject) => setTimeout(() => reject(new Error("profile sync timeout")), 4000))
+            ]);
+
+            if (apiRes && apiRes.status === "success" && apiRes.data) {
+              const u = apiRes.data;
+              syncedUser = {
+                ...syncedUser,
+                name: u.name || syncedUser.name,
+                displayName: u.display_name || u.displayName || syncedUser.displayName,
+                pictureUrl: u.picture_url || u.pictureUrl || syncedUser.pictureUrl,
+                deptCode: u.dept_code || u.deptCode || "",
+                empCode: u.emp_code || u.empCode || "",
+                username: u.username || "",
+                role: u.role || u.access_rights || u.accessRights || "user",
+                accessRights: u.access_rights || u.accessRights || u.role || "user"
+              };
+            }
+          } catch (syncErr) {
+            console.warn("LINE profile backend sync warning:", syncErr);
+          }
+        }
+
+        if (window.LiffAuth && window.LiffAuth.loginWithCredentials) {
+          const saved = LiffAuth.loginWithCredentials(syncedUser);
+          saved.authSource = "liff";
+          try {
+            localStorage.setItem("cmms_user_session", JSON.stringify(saved));
+            localStorage.setItem("userSession", JSON.stringify(saved));
+          } catch (e) { }
+        }
+      } catch (profileErr) {
+        console.warn("liff.getProfile warning:", profileErr);
+      }
+
+      try { sessionStorage.setItem("cmms_tech_home_redirected", "1"); } catch (e) { }
+      window.location.href = getRedirectUrl(syncedUser);
+    }
+
+    /**
      * เข้าสู่ระบบด้วย LINE LIFF
      */
     async function loginWithLine() {
@@ -561,11 +627,9 @@
         await liff.init({ liffId: LIFF_ID });
 
         if (!liff.isLoggedIn()) {
-          liff.login();
+          liff.login({ redirectUri: window.location.href });
         } else {
-          const syncedUser = await LiffAuth.init({ liffId: LIFF_ID, requiredAuth: false });
-          try { sessionStorage.setItem("cmms_tech_home_redirected", "1"); } catch (e) { }
-          window.location.href = getRedirectUrl(syncedUser);
+          await syncLineProfileAndRedirect();
         }
       } catch (err) {
         console.error("LINE Login error:", err);
@@ -589,9 +653,7 @@
         if (typeof liff !== "undefined") {
           await liff.init({ liffId: LIFF_ID });
           if (liff.isLoggedIn()) {
-            const syncedUser = await LiffAuth.init({ liffId: LIFF_ID, requiredAuth: false });
-            try { sessionStorage.setItem("cmms_tech_home_redirected", "1"); } catch (e) { }
-            window.location.href = getRedirectUrl(syncedUser);
+            await syncLineProfileAndRedirect();
           }
         }
       } catch (err) {
